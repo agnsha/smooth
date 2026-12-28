@@ -2,6 +2,7 @@
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::bluetooth::Attempt;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
@@ -164,7 +165,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ),
     }
     let bt = n.bluetooth.unwrap_or(false);
-    let sub = match n.devices.iter().find(|d| d.connected) {
+    let sub = match n.devices.iter().find(|d| d.links.connected()) {
         _ if n.bluetooth.is_none() => tr("Not available"),
         _ if !bt => tr("Off"),
         Some(d) => &d.name,
@@ -412,13 +413,33 @@ pub fn body(ui: &mut Ui, q: Quick) {
         Quick::Bluetooth => {
             for d in &st.net.devices {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
-                ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
+                let on = d.links.connected();
+                ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if on { c.accent } else { c.dim });
                 r.cut_left(12.0);
-                if let Some(b) = d.battery {
-                    ui.right(&smooth_core::i18n::percent(b), r.cut_right(44.0), 12.5, 600, c.dim);
+                if let Some(offer) = d.links.offer() {
+                    let label = if offer { tr("Connect") } else { tr("Disconnect") };
+                    let b = r.cut_right(ui.p.measure(label, 13.0, 600) + 28.0).inset(0.0, 6.0);
+                    r.cut_right(8.0);
+                    let busy = d.attempt.is_some_and(|a| !a.failed);
+                    let s = ui.button(b, None, label, if busy { Kind::Quiet } else { Kind::Normal }, if busy { Act::None } else { Act::Device(d.id.clone(), offer) });
+                    s.label = format!("{label}: {}", d.name);
+                    if busy {
+                        s.glow = None;
+                    }
                 }
+                let failed = d.attempt.is_some_and(|a| a.failed);
+                let sub = match d.attempt {
+                    Some(Attempt { on: true, failed: false }) => tr("Connecting…"),
+                    Some(Attempt { on: false, failed: false }) => tr("Disconnecting…"),
+                    Some(Attempt { on: true, failed: true }) => tr("Could not connect"),
+                    Some(Attempt { on: false, failed: true }) => tr("Could not disconnect"),
+                    None if on => tr("Connected"),
+                    None if d.links.offer().is_some() => tr("Paired"),
+                    None => tr("Connect from the device"),
+                };
+                let battery = d.battery.filter(|_| d.attempt.is_none()).map(|b| format!(" · {}", smooth_core::i18n::percent(b))).unwrap_or_default();
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
-                ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(&(sub.to_string() + &battery), rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, if failed { c.warn } else { c.dim });
             }
         }
         Quick::Sound => {

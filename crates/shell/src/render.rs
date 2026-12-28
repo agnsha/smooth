@@ -5,6 +5,7 @@ use crate::ui::*;
 use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::bluetooth::{Attempt, Links};
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_core::config::{Agents, Config, Island};
 use smooth_core::date::Date;
@@ -592,7 +593,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, sound, linked, battery, attempt: Option<(bool, bool)>| os::net::Bluetooth {
+        id: n.into(),
+        name: n.into(),
+        links: Links { sound, classic: linked, low_energy: false },
+        battery,
+        attempt: attempt.map(|(on, failed)| Attempt { on, failed }),
+        ..Default::default()
+    };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -604,7 +612,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        devices: vec![
+            bt("Headphones", Some(true), true, Some(80), None),
+            bt("Gamepad", None, true, Some(100), None),
+            bt("Car", Some(false), false, None, Some((true, false))),
+            bt("Earbuds", Some(false), false, None, None),
+            bt("Keyboard", None, false, None, None),
+            bt("Kitchen speaker", Some(false), false, None, Some((true, true))),
+        ],
     };
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });

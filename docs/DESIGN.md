@@ -208,6 +208,18 @@ passes it on unchanged, so Explorer stays up to date and takes over without a ga
 not documented by Microsoft; the notes of the [ManagedShell](https://github.com/cairoshell/ManagedShell) project (Apache-2.0) were the source.
 The parser accepts any bytes without panicking.
 
+## Bluetooth devices
+
+Windows has no call that connects any paired device. What there is (`platform/bluetooth.rs`):
+
+- Headsets and speakers: their audio drivers take a request to connect or disconnect, the same for all of them. Music and calls have a driver each, so
+  both are asked. The outputs and microphones of a device are found by its container, as names can be the same.
+- Other classic devices, such as gamepads: the radio can cut the link. Connecting starts at the device.
+- Other low energy devices, such as most mice: Windows holds the link for as long as the device wants one. There is no button for them.
+
+A driver that takes a request only says that it will try. So the list is read once a second until it shows the change, for a quarter of a minute at most.
+A headset can keep a link for its battery after its sound has gone, so for those only the sound counts (`core/bluetooth.rs`).
+
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in
